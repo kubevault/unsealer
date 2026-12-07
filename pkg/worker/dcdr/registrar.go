@@ -34,8 +34,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
-// registrar labels its own pod and creates the per-pod Service and KubeSlice
-// ServiceExport, so the pod's advertised address resolves in every data center.
+// Registrar exports the pod to every data center through a per-pod Service and KubeSlice ServiceExport.
 type Registrar struct {
 	Env       *Env
 	SliceName string
@@ -200,8 +199,7 @@ func (r *Registrar) ensureServiceExport(ctx context.Context) error {
 	return nil
 }
 
-// Exported reports whether the pod's own ServiceExport lists the pod with an
-// NSM IP, i.e. the pod is reachable from the other data centers.
+// Exported reports whether the pod's ServiceExport lists it with an NSM IP (reachable cross data center).
 func (r *Registrar) Exported(ctx context.Context) (bool, error) {
 	name := r.Env.PerPodName()
 	se := &kubesliceapi.ServiceExport{}
@@ -216,8 +214,7 @@ func (r *Registrar) Exported(ctx context.Context) (bool, error) {
 	return false, nil
 }
 
-// ReadyToUnseal registers the pod and checks that its export lists it.
-// It returns an error when unsealing must wait.
+// ReadyToUnseal registers the pod and returns an error until its ServiceExport lists it.
 func (r *Registrar) ReadyToUnseal() error {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()

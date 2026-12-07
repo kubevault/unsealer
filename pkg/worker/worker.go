@@ -100,11 +100,9 @@ func (o *WorkerOptions) Run() error {
 
 // It will do:
 //   - If vault is not initialized, then initialize vault
-//   - If vault is not unsealed, then unseal it (in cross data center mode, only
-//     after the pod is self-registered and listed by its ServiceExport)
-//   - configure vault, if --auth.k8s-host is set (non-distributed)
-//   - in cross data center mode with a cloud KMS unseal mode, bootstrap
-//     Kubernetes auth from the active node (k8sAuth)
+//   - If vault is not unsealed, then unseal it (distributed: once its ServiceExport lists the pod)
+//   - configure vault, if --auth.k8s-host is set
+//   - distributed with a cloud KMS unseal mode: bootstrap Kubernetes auth (k8sAuth)
 //
 // it will periodically check for infinite time
 func (o *WorkerOptions) unsealAndConfigureVault(vc *vaultapi.Client, keyStore kv.Service, retryPeriod time.Duration, reg *dcdr.Registrar, k8sAuth *dcdr.K8sAuthBootstrap) {
@@ -117,8 +115,7 @@ func (o *WorkerOptions) unsealAndConfigureVault(vc *vaultapi.Client, keyStore kv
 
 	period := time.Second
 
-	// configure is retried with a backoff from the outer loop, so sealed checks
-	// keep running while it fails
+	// configure retries with a backoff from the outer loop, so sealed checks keep running
 	needConfigure := false
 	configBackoff := time.Second
 
@@ -178,8 +175,7 @@ func (o *WorkerOptions) unsealAndConfigureVault(vc *vaultapi.Client, keyStore kv
 
 		if !sealed {
 			klog.Infoln("vault is unsealed")
-			// Keep the per-pod Service and ServiceExport, which carry this node's
-			// advertised address: nothing else re-creates them while the pod runs.
+			// Nothing else re-creates the per-pod Service and ServiceExport while the pod runs.
 			if reg != nil {
 				ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 				if err := reg.Register(ctx); err != nil {

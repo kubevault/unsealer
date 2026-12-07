@@ -29,8 +29,7 @@ import (
 	"k8s.io/klog/v2"
 )
 
-// Files of the k8s-auth ConfigMap the operator ships and mounts (cloud KMS
-// modes), the keys of kubevault/operator pkg/vault/k8sauth.
+// Files of the operator's k8s-auth ConfigMap, the keys of kubevault/operator pkg/vault/k8sauth.
 const (
 	k8sAuthFileHost         = "kubernetes_host"
 	k8sAuthFileCACert       = "kubernetes_ca_cert"
@@ -44,22 +43,14 @@ const (
 
 	k8sAuthPath = "kubernetes"
 	k8sAuthType = "kubernetes"
-	// k8sAuthBootstrapDescriptionPrefix starts the kubernetes mount's
-	// description; the rest is the bootstrap generation, in Vault's storage so
-	// every data center sees it.
+	// The mount's description records the bootstrap generation, in Vault's storage so every data center sees it.
 	k8sAuthBootstrapDescriptionPrefix = "kubevault-bootstrap:"
 
 	k8sAuthRetryPeriod = 30 * time.Second
 )
 
-// K8sAuthBootstrap bootstraps Vault's Kubernetes auth in the cloud KMS modes,
-// where only the Vault pods can read the root token. The unsealer of the active
-// node writes, with the root token, what the operator needs to log in: the
-// kubernetes mount, its configuration without a reviewer JWT, the policies and
-// the operator's role. The operator then keeps the configuration current
-// itself. It runs when the generation in the mounted ConfigMap is higher than
-// the one recorded in the mount's description; after a failover the new active
-// node finds it recorded and does nothing.
+// K8sAuthBootstrap sets up the Kubernetes auth the operator logs in with, in the cloud KMS modes
+// where only Vault pods can read the root token; it reruns only for a newer mounted generation.
 type K8sAuthBootstrap struct {
 	// Dir is where the k8s-auth ConfigMap is mounted.
 	Dir string
@@ -73,8 +64,7 @@ type K8sAuthBootstrap struct {
 	next time.Time
 }
 
-// Ensure bootstraps when needed; failures are logged and retried after
-// k8sAuthRetryPeriod, never blocking the unseal loop.
+// Ensure bootstraps when needed; failures are logged and retried, never blocking the unseal loop.
 func (b *K8sAuthBootstrap) Ensure() {
 	if time.Now().Before(b.next) {
 		return
@@ -142,9 +132,7 @@ func (b *K8sAuthBootstrap) ensure() error {
 	return nil
 }
 
-// write makes the bootstrap writes, the same as the operator's
-// (kubevault/operator pkg/vault/k8sauth Bootstrap), recording the generation
-// last so a bootstrap that failed half way is repeated.
+// write records the generation last, so a bootstrap that failed half way is repeated.
 func (b *K8sAuthBootstrap) write(vc *vaultapi.Client, enable bool, generation int64) error {
 	host, err := b.read(k8sAuthFileHost)
 	if err != nil {
@@ -185,9 +173,8 @@ func (b *K8sAuthBootstrap) write(vc *vaultapi.Client, enable bool, generation in
 			return errors.Wrap(err, "failed to enable kubernetes auth")
 		}
 	}
-	// No reviewer JWT: Vault reviews each login with the login's own JWT, and the
-	// hub lets the operator's ServiceAccount do that. Never the pod's own token,
-	// which belongs to this member cluster, not to host.
+	// No reviewer JWT: Vault reviews each login with its own JWT, which the hub allows.
+	// Never the pod's own token, which belongs to this member cluster.
 	if _, err := vc.Logical().Write("auth/"+k8sAuthPath+"/config", map[string]any{
 		"kubernetes_host":        host,
 		"kubernetes_ca_cert":     ca,

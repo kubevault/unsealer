@@ -34,8 +34,7 @@ func NewVaultClient(addr string, insecureSkipVerify bool, caCert []byte) (*vault
 	return vaultapi.NewClient(cfg)
 }
 
-// NewVaultClientWithoutRedirects is NewVaultClient, but the client returns
-// redirect responses to the caller instead of following them.
+// NewVaultClientWithoutRedirects is NewVaultClient, but redirects are returned, not followed.
 func NewVaultClientWithoutRedirects(addr string, insecureSkipVerify bool, caCert []byte) (*vaultapi.Client, error) {
 	cfg, err := newConfig(addr, insecureSkipVerify, caCert)
 	if err != nil {

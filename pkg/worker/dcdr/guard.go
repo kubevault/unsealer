@@ -37,17 +37,15 @@ const (
 	guardInterval = time.Second
 	// markerStaleAfter: a marker whose renewTime is older is stale (fail closed).
 	markerStaleAfter = 30 * time.Second
-	// markerDamperAfter: a marker naming another data center whose renewTime is
-	// older than this (but not stale) is left alone (the damper).
+	// markerDamperAfter: an older, not yet stale, marker naming another data center is left alone.
 	markerDamperAfter = 12 * time.Second
 
 	guardTokenRenewPeriod = time.Hour
 	guardTokenRetryPeriod = time.Minute
 )
 
-// Guard keeps the local Vault node from holding the HA lock outside the data
-// center named by the dr-controlplane marker. It never seals Vault and never
-// touches another node.
+// Guard keeps the local Vault node from holding the HA lock outside the data center
+// named by the dr-controlplane marker. It never seals Vault or touches another node.
 type Guard struct {
 	Env       *Env
 	TokenFile string
@@ -62,8 +60,7 @@ type guardDecision struct {
 	reason   string
 }
 
-// decide implements the guard's rules. It is called only for an active node.
-// members, when non-empty, are the data centers that run this VaultServer.
+// decide is called only for an active node; members, if set, are the data centers running Vault pods.
 func decide(ownDC string, members map[string]bool, cm *core.ConfigMap, readErr error, now time.Time) guardDecision {
 	if readErr != nil {
 		return guardDecision{true, "marker unreadable: " + readErr.Error()}
@@ -87,10 +84,8 @@ func decide(ownDC string, members map[string]bool, cm *core.ConfigMap, readErr e
 	if activeDC == ownDC {
 		return guardDecision{false, "marker names this data center"}
 	}
-	// The Lease Vault follows can be held by a data center that runs no Vault
-	// pods (the global Lease, shared with other workloads). No node could ever
-	// satisfy it, and stepping down would leave Vault without an active node, so
-	// any data center's node may keep the lock.
+	// The shared global Lease can name a data center with no Vault pods; stepping
+	// down then would leave Vault without an active node.
 	if len(members) > 0 && !members[activeDC] {
 		return guardDecision{false, "marker names data center " + activeDC + ", which runs no Vault pods"}
 	}
@@ -152,8 +147,7 @@ func (g *Guard) check() {
 		return
 	}
 
-	// Only an active node needs the marker, so standbys do not poll the API
-	// server every second.
+	// Only an active node reads the marker, so standbys do not poll the API server every second.
 	cm, markerErr := g.readMarker(ctx)
 	d := decide(g.Env.DCName, g.Env.Members, cm, markerErr, time.Now())
 	if !d.stepDown {

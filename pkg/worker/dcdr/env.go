@@ -30,17 +30,14 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
-// Environment variables set by the operator on the unsealer container in
-// cross data center (distributed) mode.
+// Environment variables the operator sets on the unsealer container in distributed mode.
 const (
 	EnvDCName        = "DC_NAME"
 	EnvDCDRNamespace = "DC_DR_NAMESPACE"
 	EnvDCDRMarker    = "DC_DR_MARKER"
-	// EnvDCDRMembers lists the Member data centers that run this VaultServer's
-	// pods, comma separated.
+	// EnvDCDRMembers lists, comma separated, the Member data centers that run this VaultServer's pods.
 	EnvDCDRMembers = "DC_DR_MEMBERS"
-	// EnvDCDRInitLease names the Lease, in the pod's namespace, an unsealer must
-	// hold to run sys/init.
+	// EnvDCDRInitLease names the Lease, in the pod's namespace, an unsealer must hold to run sys/init.
 	EnvDCDRInitLease = "DC_DR_INIT_LEASE"
 	EnvPodName       = "POD_NAME"
 	EnvPodUID        = "POD_UID"

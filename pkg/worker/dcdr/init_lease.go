@@ -30,21 +30,11 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
-// initLeaseDuration is how long an unsealer that took the init Lease keeps it
-// without renewing; init itself takes seconds.
+// initLeaseDuration is how long the init Lease is held without renewal; init itself takes seconds.
 const initLeaseDuration = 60 * time.Second
 
-// MayInitialize reports whether this unsealer may run sys/init in distributed
-// mode. Pods start in every data center at once on one shared storage, and Vault
-// has no lock around init, so two concurrent inits would leave keys that do not
-// match the barrier. Only a pod in the initializing data center may initialize
-// (one data center), and within it only the pod holding the init Lease (one pod).
-//
-// The initializing data center is the one the marker names, or, when that data
-// center runs no Vault pods, the first Member. Each data center reads its own
-// marker, so two could disagree while the Lease moves; requiring a marker renewed
-// within markerDamperAfter, and reading it again after taking the Lease, narrows
-// that window to a Lease move during the init itself.
+// MayInitialize returns nil if this pod may run sys/init. Vault does not lock init, so only the
+// init Lease holder in the initializing data center may; the marker is rechecked after taking it.
 func (r *Registrar) MayInitialize(ctx context.Context) error {
 	if err := r.initDCIsMine(ctx); err != nil {
 		return err
@@ -55,6 +45,7 @@ func (r *Registrar) MayInitialize(ctx context.Context) error {
 	return r.initDCIsMine(ctx)
 }
 
+// initDCIsMine: the initializing data center is the marker's, or the first Member if it runs no Vault pods.
 func (r *Registrar) initDCIsMine(ctx context.Context) error {
 	cm := &core.ConfigMap{}
 	if err := r.KC.Get(ctx, client.ObjectKey{Namespace: r.Env.MarkerNamespace, Name: r.Env.MarkerName}, cm); err != nil {
@@ -75,8 +66,7 @@ func (r *Registrar) initDCIsMine(ctx context.Context) error {
 	return nil
 }
 
-// ReleaseInitLease gives the init Lease up after a failed init, so a pod whose
-// init keeps failing does not keep it renewed and block every other pod.
+// ReleaseInitLease gives up the init Lease after a failed init, so other pods are not blocked.
 func (r *Registrar) ReleaseInitLease(ctx context.Context) {
 	lease := &coordination.Lease{}
 	if err := r.KC.Get(ctx, client.ObjectKey{Namespace: r.Env.PodNamespace, Name: r.Env.InitLease}, lease); err != nil {
@@ -127,7 +117,6 @@ func (r *Registrar) acquireInitLease(ctx context.Context) error {
 	lease.Spec.HolderIdentity = ptr.To(r.Env.PodName)
 	lease.Spec.LeaseDurationSeconds = ptr.To(int32(initLeaseDuration / time.Second))
 	lease.Spec.RenewTime = &now
-	// Update carries the resourceVersion read above, so of two pods taking an
-	// expired Lease at once only one succeeds.
+	// Update carries the resourceVersion read above, so only one of two racing pods wins.
 	return errors.Wrap(r.KC.Update(ctx, lease), "failed to take the init Lease")
 }

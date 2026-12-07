@@ -28,18 +28,15 @@ import (
 )
 
 const (
-	// NoRequestForwardingHeader makes a standby answer with a redirect instead of
-	// forwarding the request to the active node.
+	// NoRequestForwardingHeader makes a standby redirect instead of forwarding to the active node.
 	NoRequestForwardingHeader = "X-Vault-No-Request-Forwarding"
 
 	clientTimeout = 5 * time.Second
 )
 
-// Client talks to the local Vault node only. It is used by the cross data
-// center guard and is independent of the unseal loop's client.
+// Client talks to the local Vault node only, for the cross data center guard.
 type Client struct {
-	// local sends X-Vault-No-Request-Forwarding and never follows redirects,
-	// so every request is answered by the local node itself.
+	// local never forwards or follows redirects, so the local node itself answers.
 	local *vaultapi.Client
 	// fwd allows forwarding to the active node (used for renew-self).
 	fwd *vaultapi.Client
@@ -66,8 +63,7 @@ func New(addr string, insecureSkipVerify bool, caCert []byte) (*Client, error) {
 	return &Client{local: local, fwd: fwd}, nil
 }
 
-// Health returns whether the local node is active (initialized, unsealed and
-// not a standby) and whether it is unsealed.
+// Health reports whether the local node is active and whether it is unsealed.
 func (c *Client) Health(ctx context.Context) (active bool, unsealed bool, err error) {
 	resp, err := c.local.Sys().HealthWithContext(ctx)
 	if err != nil {
@@ -78,9 +74,8 @@ func (c *Client) Health(ctx context.Context) (active bool, unsealed bool, err er
 	return active, unsealed, nil
 }
 
-// StepDown asks the local node to give up the HA lock. The request is never
-// forwarded and redirects are not followed: a redirect means the local node is
-// no longer active, and false is returned without error.
+// StepDown asks the local node to give up the HA lock. It returns false, without
+// error, when the node answers with a redirect because it is no longer active.
 func (c *Client) StepDown(ctx context.Context, token string) (bool, error) {
 	c.local.SetToken(token)
 	defer c.local.ClearToken()
@@ -99,8 +94,7 @@ func (c *Client) StepDown(ctx context.Context, token string) (bool, error) {
 	return true, nil
 }
 
-// RenewSelf renews the given token. From a standby the request is forwarded
-// to the active node.
+// RenewSelf renews the given token; from a standby it is forwarded to the active node.
 func (c *Client) RenewSelf(ctx context.Context, token string) error {
 	c.fwd.SetToken(token)
 	defer c.fwd.ClearToken()

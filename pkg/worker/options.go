@@ -63,8 +63,7 @@ type WorkerOptions struct {
 	// File holding the token the dc-dr guard uses for sys/step-down (distributed mode)
 	DCDRGuardTokenFile string
 
-	// Directory of the mounted ConfigMap the active node bootstraps Kubernetes
-	// auth from (distributed mode, cloud KMS unseal modes)
+	// Directory of the mounted k8s-auth ConfigMap (distributed mode, cloud KMS unseal modes)
 	DCDRK8sAuthDir string
 
 	// Select the mode to use
@@ -127,8 +126,7 @@ func (o *WorkerOptions) Validate() []error {
 	}
 
 	errs = append(errs, o.UnsealerOptions.Validate()...)
-	// Kubernetes auth is configured by the unsealer only when the operator
-	// passes --auth.k8s-host (older operators); newer operators configure it.
+	// Only older operators pass --auth.k8s-host; newer ones configure Kubernetes auth themselves.
 	if o.configureEnabled() {
 		errs = append(errs, o.AuthenticatorOptions.Validate()...)
 		errs = append(errs, o.PolicyManagerOptions.Validate()...)
@@ -150,8 +148,7 @@ func (o *WorkerOptions) Validate() []error {
 	return errs
 }
 
-// configureEnabled reports whether the unsealer configures Kubernetes auth and
-// the policy controller's policy and role after unsealing.
+// configureEnabled reports whether the unsealer configures Kubernetes auth and policies after unsealing.
 func (o *WorkerOptions) configureEnabled() bool {
 	return o.AuthenticatorOptions.Host != ""
 }
