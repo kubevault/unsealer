@@ -82,7 +82,7 @@ func (c *Client) StepDown(ctx context.Context, token string) (bool, error) {
 
 	resp, err := c.local.Logical().WriteRawWithContext(ctx, "sys/step-down", nil)
 	if resp != nil && resp.Body != nil {
-		defer resp.Body.Close()
+		defer func() { _ = resp.Body.Close() }()
 	}
 	if err != nil {
 		return false, errors.Wrap(err, "failed to step down")
