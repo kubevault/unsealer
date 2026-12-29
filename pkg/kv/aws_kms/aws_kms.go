@@ -17,64 +17,63 @@ limitations under the License.
 package aws_kms
 
 import (
+	"context"
 	"fmt"
 
 	"kubevault.dev/unsealer/pkg/kv"
 	"kubevault.dev/unsealer/pkg/kv/util"
 
-	"github.com/aws/aws-sdk-go/aws"
-	"github.com/aws/aws-sdk-go/aws/session"
-	"github.com/aws/aws-sdk-go/service/kms"
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/config"
+	"github.com/aws/aws-sdk-go-v2/service/kms"
 )
 
 type awsKMS struct {
 	store      kv.Service
-	kmsService *kms.KMS
+	kmsService *kms.Client
 
 	kmsID string
 }
 
 var _ kv.Service = &awsKMS{}
 
-func NewWithSession(sess *session.Session, store kv.Service, kmsID string) (kv.Service, error) {
+func NewWithConfig(cfg aws.Config, store kv.Service, kmsID string) (kv.Service, error) {
 	if kmsID == "" {
 		return nil, fmt.Errorf("invalid kmsID specified: '%s'", kmsID)
 	}
 
-	var ksmService *kms.KMS
-
-	region := util.GetAWSRegion()
-	if region != "" {
-		ksmService = kms.New(sess, aws.NewConfig().WithRegion(region))
-	} else {
-		ksmService = kms.New(sess)
+	if region := util.GetAWSRegion(); region != "" {
+		cfg.Region = region
 	}
 
 	return &awsKMS{
 		store:      store,
-		kmsService: ksmService,
+		kmsService: kms.NewFromConfig(cfg),
 		kmsID:      kmsID,
 	}, nil
 }
 
 func New(store kv.Service, kmsID string) (kv.Service, error) {
-	sess, err := session.NewSession()
+	cfg, err := config.LoadDefaultConfig(context.TODO())
 	if err != nil {
 		return nil, err
 	}
 
-	return NewWithSession(sess, store, kmsID)
+	return NewWithConfig(cfg, store, kmsID)
 }
 
 func (a *awsKMS) decrypt(cipherText []byte) ([]byte, error) {
-	out, err := a.kmsService.Decrypt(&kms.DecryptInput{
+	out, err := a.kmsService.Decrypt(context.TODO(), &kms.DecryptInput{
 		CiphertextBlob: cipherText,
-		EncryptionContext: map[string]*string{
-			"Tool": aws.String("vault-unsealer"),
+		EncryptionContext: map[string]string{
+			"Tool": "vault-unsealer",
 		},
-		GrantTokens: []*string{},
+		GrantTokens: []string{},
 	})
-	return out.Plaintext, err
+	if err != nil {
+		return nil, err
+	}
+	return out.Plaintext, nil
 }
 
 func (a *awsKMS) Get(key string) ([]byte, error) {
@@ -87,15 +86,18 @@ func (a *awsKMS) Get(key string) ([]byte, error) {
 }
 
 func (a *awsKMS) encrypt(plainText []byte) ([]byte, error) {
-	out, err := a.kmsService.Encrypt(&kms.EncryptInput{
+	out, err := a.kmsService.Encrypt(context.TODO(), &kms.EncryptInput{
 		KeyId:     aws.String(a.kmsID),
 		Plaintext: plainText,
-		EncryptionContext: map[string]*string{
-			"Tool": aws.String("vault-unsealer"),
+		EncryptionContext: map[string]string{
+			"Tool": "vault-unsealer",
 		},
-		GrantTokens: []*string{},
+		GrantTokens: []string{},
 	})
-	return out.CiphertextBlob, err
+	if err != nil {
+		return nil, err
+	}
+	return out.CiphertextBlob, nil
 }
 
 func (a *awsKMS) Set(key string, val []byte) error {

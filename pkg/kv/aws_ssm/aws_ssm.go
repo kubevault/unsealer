@@ -17,20 +17,22 @@ limitations under the License.
 package aws_ssm
 
 import (
+	"context"
 	"encoding/base64"
 	"fmt"
 
 	"kubevault.dev/unsealer/pkg/kv"
 	"kubevault.dev/unsealer/pkg/kv/util"
 
-	"github.com/aws/aws-sdk-go/aws"
-	"github.com/aws/aws-sdk-go/aws/session"
-	"github.com/aws/aws-sdk-go/service/ssm"
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/config"
+	"github.com/aws/aws-sdk-go-v2/service/ssm"
+	ssmtypes "github.com/aws/aws-sdk-go-v2/service/ssm/types"
 	"github.com/pkg/errors"
 )
 
 type awsSSM struct {
-	ssmService *ssm.SSM
+	ssmService *ssm.Client
 
 	useSecureString bool
 	keyPrefix       string
@@ -38,41 +40,36 @@ type awsSSM struct {
 
 var _ kv.Service = &awsSSM{}
 
-func NewWithSession(sess *session.Session, useSecureString bool, keyPrefix string) (*awsSSM, error) {
-	var ssmService *ssm.SSM
-
-	region := util.GetAWSRegion()
-	if region != "" {
-		ssmService = ssm.New(sess, aws.NewConfig().WithRegion(region))
-	} else {
-		ssmService = ssm.New(sess)
+func NewWithConfig(cfg aws.Config, useSecureString bool, keyPrefix string) (*awsSSM, error) {
+	if region := util.GetAWSRegion(); region != "" {
+		cfg.Region = region
 	}
 
 	return &awsSSM{
-		ssmService:      ssmService,
+		ssmService:      ssm.NewFromConfig(cfg),
 		keyPrefix:       keyPrefix,
 		useSecureString: useSecureString,
 	}, nil
 }
 
 func New(useSecureString bool, keyPrefix string) (*awsSSM, error) {
-	sess, err := session.NewSession()
+	cfg, err := config.LoadDefaultConfig(context.TODO())
 	if err != nil {
 		return nil, err
 	}
 
-	return NewWithSession(sess, useSecureString, keyPrefix)
+	return NewWithConfig(cfg, useSecureString, keyPrefix)
 }
 
 func (a *awsSSM) Get(key string) ([]byte, error) {
 	req := &ssm.GetParametersInput{
-		Names: []*string{
-			aws.String(a.name(key)),
+		Names: []string{
+			a.name(key),
 		},
 		WithDecryption: aws.Bool(a.useSecureString),
 	}
 
-	out, err := a.ssmService.GetParameters(req)
+	out, err := a.ssmService.GetParameters(context.TODO(), req)
 	if err != nil {
 		return []byte{}, err
 	}
@@ -97,12 +94,12 @@ func (a *awsSSM) Set(key string, val []byte) error {
 	}
 
 	if a.useSecureString {
-		req.Type = aws.String("SecureString")
+		req.Type = ssmtypes.ParameterTypeSecureString
 	} else {
-		req.Type = aws.String("String")
+		req.Type = ssmtypes.ParameterTypeString
 	}
 
-	_, err := a.ssmService.PutParameter(req)
+	_, err := a.ssmService.PutParameter(context.TODO(), req)
 	return err
 }
 
@@ -120,7 +117,7 @@ func (a *awsSSM) CheckWriteAccess() error {
 		return errors.Wrap(err, "failed to get test file")
 	}
 
-	_, err = a.ssmService.DeleteParameter(&ssm.DeleteParameterInput{
+	_, err = a.ssmService.DeleteParameter(context.TODO(), &ssm.DeleteParameterInput{
 		Name: aws.String(a.name(key)),
 	})
 	if err != nil {
